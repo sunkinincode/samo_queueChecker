@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAMO POS - Queue Check</title>
+    
+    <!-- Google Sans Font (Full Version) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        :root {
+            --xmas-red: #d42426;
+            --xmas-green: #165b33;
+        }
+        body { 
+            font-family: 'Google Sans', sans-serif; 
+            background: radial-gradient(circle at top right, #f8fafc, #e2e8f0);
+            min-height: 100vh;
+        }
+        .glass-card { 
+            background: rgba(255, 255, 255, 0.8); 
+            backdrop-filter: blur(12px); 
+            border: 1px solid rgba(255, 255, 255, 0.5); 
+        }
+        .bg-decoration {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: -1; opacity: 0.5;
+        }
+        .snowflake { position: absolute; top: -10px; color: #cbd5e1; user-select: none; z-index: -1; animation: fall linear infinite; }
+        @keyframes fall { to { transform: translateY(105vh); } }
+        
+        .pulse-animation { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="text-slate-900 flex items-center justify-center p-4">
+
+    <div class="bg-decoration" id="snow-container"></div>
+
+    <div class="max-w-md w-full relative z-10">
+        <div class="glass-card rounded-[2.5rem] shadow-2xl overflow-hidden">
+            <!-- Header -->
+            <header class="p-8 text-center bg-white/40">
+                <div class="flex items-center justify-center gap-3 mb-2">
+                    <div class="bg-[#d42426] p-2.5 rounded-2xl text-white shadow-lg">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                    <div class="text-left">
+                        <h1 class="font-bold text-2xl tracking-tight text-[#165b33]">SAMO POS</h1>
+                        <p class="text-[10px] font-bold text-[#d42426] uppercase tracking-[0.2em]">Queue Management</p>
+                    </div>
+                </div>
+            </header>
+
+            <div class="p-8 space-y-8">
+                <!-- User Input -->
+                <div class="space-y-3 text-center">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">หมายเลขคิวของคุณ</label>
+                    <input type="number" id="userQueue" placeholder="ระบุหมายเลขคิว" 
+                        class="w-full text-4xl font-bold text-center py-5 bg-white border-2 border-slate-100 focus:border-[#d42426] rounded-3xl outline-none transition-all text-[#d42426] shadow-sm">
+                </div>
+
+                <div class="relative flex items-center">
+                    <div class="flex-grow border-t border-slate-200"></div>
+                    <div class="flex-shrink mx-4 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                        <span class="text-slate-400 text-[9px] uppercase tracking-widest font-bold">เชื่อมต่อข้อมูลสด</span>
+                    </div>
+                    <div class="flex-grow border-t border-slate-200"></div>
+                </div>
+
+                <!-- Status Display -->
+                <div id="displayArea" class="text-center space-y-6">
+                    <div id="loading" class="py-10">
+                        <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#d42426] border-t-transparent"></div>
+                        <p class="text-slate-400 mt-2 text-xs font-medium">กำลังโหลดข้อมูล...</p>
+                    </div>
+
+                    <div id="queueContent" class="hidden">
+                        <div>
+                            <p class="text-slate-400 text-xs font-bold uppercase tracking-wider">คิวที่กำลังเรียกขณะนี้</p>
+                            <div id="currentNumber" class="text-8xl font-black text-[#165b33] my-2 tracking-tighter">-</div>
+                        </div>
+                        
+                        <div id="statusBadge" class="inline-block px-8 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all bg-slate-100 text-slate-400">
+                            รอข้อมูลจากระบบ
+                        </div>
+                        
+                        <p id="statusDetail" class="text-slate-400 text-xs font-medium mt-3 px-6 leading-relaxed">
+                            ระบบจะอัปเดตอัตโนมัติเมื่อมีการเรียกคิวใหม่
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <footer class="bg-white/40 p-6 border-t border-white/50 text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase tracking-[0.3em]">
+                    Created by SamoSCI  &bull; Jingle Sci
+                </p>
+            </footer>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAOkFlQtgEYwaMb3GzNIrq1SAQRZxDaYZA",
+            authDomain: "samo-pos.firebaseapp.com",
+            projectId: "samo-pos",
+            storageBucket: "samo-pos.firebasestorage.app",
+            messagingSenderId: "1009000743228",
+            appId: "1:1009000743228:web:b09775f7e2aec8870a1e39"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const userQueueInput = document.getElementById('userQueue');
+        const currentNumberDisplay = document.getElementById('currentNumber');
+        const statusBadge = document.getElementById('statusBadge');
+        const statusDetail = document.getElementById('statusDetail');
+        const loadingDiv = document.getElementById('loading');
+        const queueContent = document.getElementById('queueContent');
+
+        let currentQueueValue = null;
+
+        lucide.createIcons();
+
+        const initSnow = () => {
+            const container = document.getElementById('snow-container');
+            for(let i=0; i<12; i++) {
+                const snow = document.createElement('div');
+                snow.className = 'snowflake'; snow.innerHTML = '❄';
+                snow.style.left = Math.random() * 100 + 'vw';
+                snow.style.animationDuration = (Math.random() * 10 + 5) + 's';
+                snow.style.opacity = Math.random() * 0.5;
+                container.appendChild(snow);
+            }
+        };
+
+        const updateUI = () => {
+            const userVal = parseInt(userQueueInput.value);
+            const currentVal = currentQueueValue;
+
+            if (currentVal === null) return;
+
+            if (isNaN(userVal)) {
+                statusBadge.innerText = "กรุณากรอกเลขคิว";
+                statusBadge.className = "inline-block px-8 py-3 rounded-2xl text-sm font-bold bg-slate-100 text-slate-400";
+                statusDetail.innerText = "ใส่เลขคิวของคุณเพื่อเปรียบเทียบกับระบบ";
+                currentNumberDisplay.classList.remove('pulse-animation');
+                return;
+            }
+
+            if (userVal < currentVal) {
+                statusBadge.innerText = "เลยคิวของคุณไปแล้ว";
+                statusBadge.className = "inline-block px-8 py-3 rounded-2xl text-sm font-bold bg-red-100 text-[#d42426]";
+                statusDetail.innerText = "คิวของคุณผ่านไปแล้ว กรุณาแจ้งพนักงานเพื่อตรวจสอบ";
+                currentNumberDisplay.classList.remove('pulse-animation');
+            } else if (userVal === currentVal) {
+                statusBadge.innerText = "ถึงคิวของคุณแล้ว!";
+                statusBadge.className = "inline-block px-8 py-3 rounded-2xl text-sm font-bold bg-green-100 text-[#165b33] pulse-animation";
+                statusDetail.innerText = "เชิญเข้ารับบริการได้ทันที ขอบคุณครับ";
+                currentNumberDisplay.classList.add('pulse-animation');
+            } else {
+                const diff = userVal - currentVal;
+                currentNumberDisplay.classList.remove('pulse-animation');
+                if (diff <= 3) {
+                    statusBadge.innerText = "ใกล้ถึงแล้ว (อีก " + diff + " คิว)";
+                    statusBadge.className = "inline-block px-8 py-3 rounded-2xl text-sm font-bold bg-orange-100 text-orange-600";
+                    statusDetail.innerText = "เตรียมตัวให้พร้อมสำหรับการเรียกครั้งต่อไป";
+                } else {
+                    statusBadge.innerText = "รอรับบริการ";
+                    statusBadge.className = "inline-block px-8 py-3 rounded-2xl text-sm font-bold bg-blue-50 text-blue-500";
+                    statusDetail.innerText = "ยังเหลืออีกประมาณ " + diff + " คิว";
+                }
+            }
+        };
+
+        const startApp = async () => {
+            initSnow();
+            try {
+                await signInAnonymously(auth);
+                // ดึงข้อมูลจาก Path ที่กำหนด
+                const docRef = doc(db, 'artifacts', 'samo-pos-instance', 'public', 'data', 'queue_state', 'current');
+                
+                onSnapshot(docRef, (snapshot) => {
+                    loadingDiv.classList.add('hidden');
+                    queueContent.classList.remove('hidden');
+
+                    if (snapshot.exists()) {
+                        const data = snapshot.data();
+                        
+                        // ตรวจสอบข้อมูลแบบยืดหยุ่น:
+                        // 1. ลองดึงจาก 'lastestOrderId' (ชื่อฟิลด์ที่คุณระบุ)
+                        // 2. ลองดึงจาก 'latestOrderId' (เผื่อกรณีสะกดคำว่า Latest ถูก)
+                        let rawVal = data.lastestOrderId;
+                        if (rawVal === undefined) rawVal = data.latestOrderId;
+                        if (rawVal === undefined) rawVal = data.number; // ลองฟิลด์พื้นฐานอื่น
+                        
+                        // แปลงเป็นตัวเลข
+                        const dbVal = Number(rawVal);
+                        
+                        // อัปเดตค่าถ้าได้ผลลัพธ์เป็นตัวเลขจริง
+                        if (!isNaN(dbVal) && rawVal !== null) {
+                            currentQueueValue = dbVal;
+                            currentNumberDisplay.innerText = dbVal;
+                        } else {
+                            // หากใน DB ไม่มีข้อมูล ให้แสดงเครื่องหมายรอ
+                            currentQueueValue = null;
+                            currentNumberDisplay.innerText = "รอ...";
+                            statusBadge.innerText = "ยังไม่มีคิว";
+                        }
+                        updateUI();
+                    } else {
+                        currentNumberDisplay.innerText = "!";
+                        statusBadge.innerText = "ไม่พบข้อมูล";
+                        statusDetail.innerText = "ไม่พบเอกสารในฐานข้อมูลตาม Path ที่ระบุ";
+                    }
+                }, (error) => {
+                    console.error("Firebase Error:", error);
+                    statusDetail.innerText = "เกิดข้อผิดพลาด: " + error.message;
+                });
+            } catch (error) {
+                console.error("Auth Error:", error);
+                statusDetail.innerText = "การยืนยันตัวตนล้มเหลว";
+            }
+        };
+
+        userQueueInput.addEventListener('input', updateUI);
+        startApp();
+    </script>
+</body>
+</html>
